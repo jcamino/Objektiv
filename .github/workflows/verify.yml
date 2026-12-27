@@ -4,7 +4,7 @@ name: verify
 on:
   push:
     branches: ['scratch/ci']
-    paths: ['.github/workflows/verify.yml', 'build.sh', 'smoke.sh', 'check-archs.sh', '*.m', 'server.py', 'verify-ref.txt']
+    paths: ['.github/workflows/verify.yml', 'build.sh', 'smoke.sh', 'moved.sh','check-archs.sh', '*.m', 'server.py', 'verify-ref.txt']
 permissions:
   contents: read
 jobs:
@@ -41,8 +41,12 @@ jobs:
           clang -fobjc-arc ci/overlay-visible.m -framework Cocoa -o ci/overlay-visible
           clang -fobjc-arc ci/icon-time.m -framework Cocoa -o ci/icon-time
           clang -fobjc-arc -Wno-deprecated-declarations ci/handlers.m -framework Cocoa -o ci/handlers
+          clang -fobjc-arc -Wno-deprecated-declarations ci/logins.m -framework Cocoa -o ci/logins
       - name: Drive the app
         run: bash ci/smoke.sh src/build/Release/Objektiv.app "$PWD/shots"
+      - name: Launch on Login across an upgrade
+        if: always()
+        run: bash ci/moved.sh src/build/Release/Objektiv.app "$PWD/shots"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
