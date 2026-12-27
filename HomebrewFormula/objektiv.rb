@@ -3,14 +3,14 @@
 class Objektiv < Formula
   desc "Menu bar utility for switching the default browser"
   homepage "https://github.com/nthloop/Objektiv"
-  url "https://github.com/jcamino/Objektiv/archive/refs/tags/v0.0.2.tar.gz"
-  sha256 "83758f1b40b6d686c6e05482fbbcd6caee3f34a8edc18384cfbc0e8cd99d922d"
+  url "https://github.com/jcamino/Objektiv/archive/refs/tags/v0.0.3.tar.gz"
+  sha256 "592a00988e81e518fac6229a39a9082e7df184d6b391c9cf6338d4aba59f0d42"
   license "MIT"
   head "https://github.com/nthloop/Objektiv.git", branch: "master"
 
   bottle do
-    root_url "https://github.com/jcamino/Objektiv/releases/download/v0.0.2"
-    sha256 cellar: :any_skip_relocation, all: "8f178a2b7bcf1717d75abbb79b4021779727ea9e8b86551c76a650531740a17f"
+    root_url "https://github.com/jcamino/Objektiv/releases/download/v0.0.3"
+    sha256 cellar: :any_skip_relocation, all: "fc5bdcf31088b984c0c72b38ebbfdcdcb3034d7075d8767c30b9400ba96d61f8"
   end
 
   depends_on xcode: :build
