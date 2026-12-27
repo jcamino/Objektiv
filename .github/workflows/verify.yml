@@ -26,8 +26,8 @@ jobs:
         with:
           ref: ${{ steps.ref.outputs.sha }}
           path: src
-      - name: Login item tests
-        run: bash src/Tests/run-login-item-tests.sh
+      - name: Tests
+        run: bash src/Tests/run-tests.sh
       - name: Build
         run: bash ci/build.sh src "$PWD/out/build"
       - name: Every Mach-O in the app has an arm64 slice
