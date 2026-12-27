@@ -1,0 +1,22 @@
+# Scratch only. GitHub drops a Mac job that waited about 15 minutes for a machine.
+# This puts such jobs back in the queue until every one of them has really run.
+name: requeue
+on:
+  push:
+    branches: ['scratch/ci']
+    paths: ['.github/workflows/requeue.yml', 'requeue-run.txt']
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: requeue
+  cancel-in-progress: true
+jobs:
+  requeue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash requeue-all.sh "$(head -1 requeue-run.txt)" 25
+        env:
+          GH_TOKEN: ${{ github.token }}
