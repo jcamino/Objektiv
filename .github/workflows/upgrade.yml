@@ -3,7 +3,7 @@ name: upgrade
 on:
   push:
     branches: [scratch/manual]
-    paths: [upgrade.sh, .github/workflows/upgrade.yml]
+    paths: [upgrade.sh, logins.m, .github/workflows/upgrade.yml]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-26, xcode-27]
+        runner: [macos-15-intel, macos-15, macos-26, xcode-27]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
