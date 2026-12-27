@@ -61,4 +61,4 @@ pkill -x Objektiv || true
 sleep 2
 
 echo "Testing the app. Don't touch the mouse or keyboard."
-if bash Tests/check-app.sh "$app"; then echo "ALL PASSED"; else echo "FAILED"; fi
+if bash "${CHECK:-Tests/check-app.sh}" "$app"; then echo "ALL PASSED"; else echo "FAILED"; fi
