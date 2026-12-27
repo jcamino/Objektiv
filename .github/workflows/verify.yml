@@ -28,19 +28,18 @@ jobs:
       - name: Build
         run: bash ci/build.sh src "$PWD/out/build"
       - name: Every Mach-O in the app has an arm64 slice
-        run: bash ci/check-archs.sh out/build/dd/Build/Products/Release/Objektiv.app
+        run: bash ci/check-archs.sh src/build/Release/Objektiv.app
       - name: Signature
-        run: codesign -dv --verbose=4 out/build/dd/Build/Products/Release/Objektiv.app 2>&1 | grep -E 'Format|flags|Runtime|Signature|Identifier'
+        run: codesign -dv --verbose=4 src/build/Release/Objektiv.app 2>&1 | grep -E 'Format|flags|Runtime|Signature|Identifier'
       - name: Package the app and the test helpers
         run: |
           mkdir -p pkg
-          ditto out/build/dd/Build/Products/Release/Objektiv.app pkg/Objektiv.app
-          products=out/build/dd/Build/Products/Release
-          clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
-            -I src/Pods/Headers/Public/MASShortcut -I src/Pods/Headers/Public \
-            ci/hotkey-default.m "$products/MASShortcut/libMASShortcut.a" -ObjC \
+          ditto src/build/Release/Objektiv.app pkg/Objektiv.app
+          clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
+            -include src/Objektiv/Objektiv-Prefix.pch -I src/Objektiv/MASShortcut \
+            ci/hotkey-default.m src/Objektiv/MASShortcut/*.m \
             -framework Cocoa -framework Carbon -o pkg/hotkey-default
-          clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
+          clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
             ci/overlay-visible.m -framework Cocoa -o pkg/overlay-visible
           cp ci/smoke.sh ci/server.py pkg/
           ditto -c -k --keepParent pkg pkg.zip
@@ -52,7 +51,6 @@ jobs:
             pkg.zip
             out/build/*.log
             out/build/*.txt
-            out/build/*.diff
   formula:
     strategy:
       fail-fast: false

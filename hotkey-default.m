@@ -1,5 +1,5 @@
 // Stores control-option-command-B the way MASShortcut's binder reads it back:
-// a keyed archive of a MASShortcut. Built against the pod's own class.
+// a keyed archive of a MASShortcut. Built with the app's own copy of the class.
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import "MASShortcut.h"

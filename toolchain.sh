@@ -3,7 +3,6 @@
 set -uo pipefail
 sw_vers
 uname -m
-echo "pod $(pod --version)"
 for x in /Applications/Xcode_*.app; do
   [ -L "$x" ] && continue
   export DEVELOPER_DIR="$x/Contents/Developer"
