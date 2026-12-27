@@ -9,13 +9,23 @@ mkdir -p "$out"
 id=com.nthloop.Objektiv
 fails=0
 pass() { echo "PASS  $*" | tee -a "$out/results.txt"; }
-fail() { echo "FAIL  $*" | tee -a "$out/results.txt"; fails=$((fails + 1)); }
+# Every failure also records what the app was doing at that moment.
+fail() {
+  echo "FAIL  $*" | tee -a "$out/results.txt"; fails=$((fails + 1))
+  [ -n "${pid:-}" ] && sample "$pid" 1 -mayDie -file "$out/sample-$fails.txt" >/dev/null 2>&1
+}
 note() { echo "      $*" | tee -a "$out/results.txt"; }
 shot() { screencapture -x "$out/$1.png" 2>/dev/null || note "screencapture failed for $1"; }
 ui()   { osascript -e "tell application \"System Events\" to tell process \"Objektiv\"" -e "$1" -e "end tell" 2>&1; }
 
 { sw_vers; uname -m; csrutil status; } | tee "$out/system.txt"
 note "Rosetta usable on this machine: $(arch -x86_64 /usr/bin/true 2>/dev/null && echo yes || echo no)"
+
+# --- control: how fast is this machine at icons ------------------------------
+# The app loads the selected browser's icon while it starts, so it can only be as
+# quick as macOS is here.
+perl -e 'alarm shift; exec @ARGV' 900 "$here/icon-time" /Applications/Safari.app "/Applications/Google Chrome.app" \
+  /Applications/Firefox.app "/Applications/Microsoft Edge.app" | while read -r l; do note "$l"; done
 
 # --- install and start -------------------------------------------------------
 pkill -x Objektiv 2>/dev/null; sleep 1
@@ -25,9 +35,16 @@ ditto "$app" /Applications/Objektiv.app
 defaults delete "$id" 2>/dev/null
 # Skips the "make me the default browser" modal, which would block the test.
 defaults write "$id" AreWeDefaultAlertSuppress -bool YES
+since=$(date '+%Y-%m-%d %H:%M:%S')
+applog() { log show --start "$since" --style compact --predicate 'process == "Objektiv"' 2>/dev/null; }
 open /Applications/Objektiv.app
-for _ in $(seq 20); do pid=$(pgrep -x Objektiv) && break; sleep 1; done
-sleep 4
+ready=
+for _ in $(seq 100); do
+  sleep 2
+  pid=$(pgrep -x Objektiv) && applog | grep -c 'applicationDidFinishLaunching :: finish' >/dev/null && ready=yes && break
+done
+note "launch, by the app's own log: $(applog | grep -o '[0-9:.]* Df .*applicationDidFinishLaunching.*' | sed -E 's/ Df [^ ]+//' | tr '\n' ' ')"
+[ -n "$ready" ] || fail "app did not finish launching"
 if [ -z "${pid:-}" ] || ! kill -0 "$pid" 2>/dev/null; then
   fail "app did not stay running"
   log show --last 2m --style compact --predicate 'eventMessage CONTAINS "Objektiv"' > "$out/system.log" 2>/dev/null
@@ -49,11 +66,18 @@ sleep 1
 for b in com.apple.Safari com.google.Chrome org.mozilla.firefox; do
   [ -n "$(mdfind "kMDItemCFBundleIdentifier == '$b'" 2>/dev/null | head -1)" ] || [ "$b" = com.apple.Safari ] \
     || ls -d /Applications/*.app | grep -qiE "$(echo "${b##*.}")" || { note "$b not installed, skipped"; continue; }
+  # The runner's Chrome and Firefox were never opened, so macOS asks about them.
+  case "$b" in
+    com.google.Chrome) sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>&1 | head -2;;
+    org.mozilla.firefox) sudo xattr -dr com.apple.quarantine /Applications/Firefox.app 2>&1 | head -2;;
+  esac
   defaults write "$id" BrowserSelected -string "$b"
   open -b "$id" "http://127.0.0.1:8765/via-$b"
   ua=""
   for _ in $(seq 45); do
     ua=$(grep -F "/via-$b " "$out/requests.txt" 2>/dev/null | head -1) && [ -n "$ua" ] && break
+    osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Open" of window 1' >/dev/null 2>&1 \
+      && note "answered the macOS prompt about $b"
     sleep 1
   done
   if [ -n "$ua" ]; then pass "link routed to $b"; note "$ua"; else fail "link never reached $b"; fi
@@ -64,18 +88,21 @@ osascript -e 'quit app "Safari"' -e 'quit app "Google Chrome"' -e 'quit app "Fir
 defaults write "$id" BrowserSelected -string com.apple.Safari
 
 # --- status item and its menu ------------------------------------------------
-bar=$(ui 'return (count of menu bars) & "|" & (count of menu bar items of menu bar 1)')
-note "menu bars seen: $bar"
-ui 'click menu bar item 1 of menu bar 1' > "$out/menu-click.txt"
+# The app's own menu bar comes first (its item 1 is the Apple menu), the status
+# items come last.
+bars=$(ui 'return count of menu bars')
+note "menu bars seen: $bars"
+icon="menu bar item 1 of menu bar $bars"
+ui "click $icon" > "$out/menu-click.txt"
 sleep 2
-items=$(ui 'return name of menu items of menu 1 of menu bar item 1 of menu bar 1')
+items=$(ui "return name of menu items of menu 1 of $icon")
 echo "$items" > "$out/menu-items.txt"
 note "menu: $items"
 case "$items" in *Safari*Preferences*Quit*) pass "status menu lists browsers";; *) fail "status menu";; esac
 shot 2-menu
 
 # --- preferences window, hotkey recorder -------------------------------------
-ui 'click menu item "Preferences" of menu 1 of menu bar item 1 of menu bar 1' > "$out/prefs-click.txt"
+ui "click menu item \"Preferences\" of menu 1 of $icon" > "$out/prefs-click.txt"
 sleep 3
 wins=$(ui 'return name of windows')
 case "$wins" in *Preferences*) pass "preferences window opens";; *) fail "preferences window: $wins";; esac
