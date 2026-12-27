@@ -9,20 +9,44 @@ fails=0
 pass() { echo "PASS  $*" | tee -a "$out/results.txt"; }
 fail() { echo "FAIL  $*" | tee -a "$out/results.txt"; fails=$((fails + 1)); }
 note() { echo "      $*" | tee -a "$out/results.txt"; }
-running() { for _ in $(seq "$1"); do pgrep -x Objektiv >/dev/null && return 0; sleep 1; done; return 1; }
+# launch <app> <seconds> <line>: opens the app and waits for that line in its own
+# log, so the app's code has really run. A process alone proves
+# nothing if macOS creates it first and holds it until the user has answered.
+launch() {
+  local since; since=$(date '+%Y-%m-%d %H:%M:%S')
+  open "$1" 2>&1 | head -3
+  for _ in $(seq "$2"); do
+    sleep 1
+    log show --start "$since" --style compact --predicate 'process == "Objektiv"' 2>/dev/null \
+      | grep -c "$3" >/dev/null && return 0
+  done
+  return 1
+}
+state() { note "process: $(ps -axo pid,stat,flags,comm | grep '[O]bjektiv$' | tr -s ' ' || true)"; }
 
 note "$(sw_vers -productName) $(sw_vers -productVersion) on $(uname -m), $(brew --version | head -1)"
 note "Gatekeeper: $(spctl --status 2>&1)"
 
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_ANALYTICS=1
+
 # --- take the developer tools away -------------------------------------------
-for x in /Applications/Xcode*.app /Library/Developer/CommandLineTools; do
-  [ -e "$x" ] && sudo mv "$x" "$x.off"
-done
+# On Intel, Homebrew refuses to install any formula without the command line
+# tools (fatal_preinstall_checks), so only Xcode goes. On Apple silicon nothing
+# needs them, and a Mac without them has no Git either.
+gone=(/Applications/Xcode*.app)
+if [ "$(uname -m)" = arm64 ]; then
+  gone+=(/Library/Developer/CommandLineTools)
+  brew list git >/dev/null 2>&1 && brew uninstall --ignore-dependencies git
+fi
+for x in "${gone[@]}"; do [ -e "$x" ] && sudo mv "$x" "$x.off"; done
 sudo xcode-select --reset 2>/dev/null
-if /usr/bin/xcrun --find clang >/dev/null 2>&1; then fail "developer tools are still there"; else pass "no Xcode and no command line tools"; fi
+if /usr/bin/xcodebuild -version >/dev/null 2>&1; then fail "Xcode is still there"; else pass "no Xcode"; fi
+if [ "$(uname -m)" = arm64 ]; then
+  if /usr/bin/xcrun --find clang >/dev/null 2>&1; then fail "command line tools are still there"; else pass "no command line tools"; fi
+  if git --version >/dev/null 2>&1; then note "a Git is still there: $(command -v git)"; else pass "no Git"; fi
+fi
 
 # --- the README's two commands, from the fork's rehearsal branch -------------
-export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_ANALYTICS=1
 brew tap nthloop/objektiv https://github.com/jcamino/Objektiv
 git -C "$(brew --repository nthloop/objektiv)" fetch -q origin scratch/bottle
 git -C "$(brew --repository nthloop/objektiv)" checkout -q -B scratch/bottle FETCH_HEAD
@@ -42,13 +66,13 @@ note "spctl says: $(spctl --assess --type execute -vv "$app" 2>&1 | tr '\n' ' ')
 note "stapled ticket: $(ls "$app/Contents/CodeResources" 2>/dev/null || echo none)"
 
 # --- open it as a double click would -----------------------------------------
-open "$app"
-if running 20; then
+if launch "$app" 240 'applicationDidFinishLaunching :: finish'; then
   sleep 5
   if pgrep -x Objektiv >/dev/null; then pass "opens and keeps running"; else fail "opened, then quit"; fi
 else
   fail "did not open"
 fi
+state
 screencapture -x "$out/1-from-homebrew.png"
 pkill -x Objektiv; sleep 2
 
@@ -57,9 +81,10 @@ mkdir -p "$HOME/Downloads/Applications"
 ditto "$app" "$HOME/Downloads/Applications/Objektiv.app"
 chmod -R u+w "$HOME/Downloads/Applications/Objektiv.app"
 xattr -rw com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$HOME/Downloads/Applications/Objektiv.app"
-open "$HOME/Downloads/Applications/Objektiv.app" 2>&1 | head -3
-if running 15; then fail "control: the marked copy opened too, so this machine proves nothing"; else pass "control: the marked copy is refused"; fi
-sleep 2
+if launch "$HOME/Downloads/Applications/Objektiv.app" 15 applicationDidFinishLaunching; then fail "control: the marked copy opened too, so this machine proves nothing"; else pass "control: the marked copy is refused"; fi
+state
+# What the new workflow's own check, a bare pgrep, would have said here.
+if pgrep -x Objektiv >/dev/null; then note "pgrep finds the refused copy"; else note "pgrep finds nothing"; fi
 screencapture -x "$out/2-marked-as-download.png"
 log show --last 2m --style compact --predicate 'process == "syspolicyd" AND eventMessage CONTAINS[c] "objektiv"' 2>/dev/null | tail -30 > "$out/syspolicyd.txt"
 
