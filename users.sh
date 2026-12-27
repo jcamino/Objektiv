@@ -49,6 +49,7 @@ fi
 
 # --- the README's two commands, from the fork's rehearsal branch -------------
 brew tap nthloop/objektiv https://github.com/jcamino/Objektiv
+hash -r # brew may just have installed a Git
 git -C "$(brew --repository nthloop/objektiv)" fetch -q origin scratch/bottle
 git -C "$(brew --repository nthloop/objektiv)" checkout -q -B scratch/bottle FETCH_HEAD
 sed -n '/^  url/p; /^  sha256/p; /bottle do/,/^  end/p' "$(brew --repository nthloop/objektiv)/HomebrewFormula/objektiv.rb"
@@ -75,6 +76,18 @@ else
 fi
 state
 screencapture -x "$out/1-from-homebrew.png"
+
+# --- which path does Launch on Login remember --------------------------------
+ui() { osascript -e 'tell application "System Events" to tell process "Objektiv"' -e "$1" -e 'end tell' 2>&1; }
+ui 'click button "Cancel" of window 1' >/dev/null
+sleep 10
+bars=$(ui 'return count of menu bars')
+ui "click menu bar item 1 of menu bar $bars" >/dev/null; sleep 2
+ui "click menu item \"Preferences\" of menu 1 of menu bar item 1 of menu bar $bars" >/dev/null; sleep 3
+note "ticking Launch on Login: $(ui 'click checkbox "Launch on Login" of window 1')"
+sleep 3
+note "login item: $(osascript -e 'tell application "System Events" to get the path of every login item' 2>&1)"
+screencapture -x "$out/2-launch-on-login.png"
 pkill -x Objektiv; sleep 2
 
 # --- control: the same app with a browser's mark -----------------------------
@@ -86,7 +99,7 @@ if launch "$HOME/Downloads/Applications/Objektiv.app" 15; then fail "control: th
 state
 # What the new workflow's own check, a bare pgrep, would have said here.
 if pgrep -x Objektiv >/dev/null; then note "pgrep finds the refused copy"; else note "pgrep finds nothing"; fi
-screencapture -x "$out/2-marked-as-download.png"
+screencapture -x "$out/3-marked-as-download.png"
 log show --last 2m --style compact --predicate 'process == "syspolicyd" AND eventMessage CONTAINS[c] "objektiv"' 2>/dev/null | tail -30 > "$out/syspolicyd.txt"
 
 echo "failures: $fails" | tee -a "$out/results.txt"
