@@ -1,0 +1,99 @@
+# Scratch only. Does what homebrew.yml does for a release, but asks for several
+# kinds of Mac at once, because they are scarce. The first one that starts does
+# the work, the others stop right away.
+name: scratch-release
+
+on:
+  push:
+    branches: [homebrew-test]
+    paths: [.github/workflows/scratch-release.yml]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bottle:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      TAG: v0.0.3
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Creating a branch works only once, so only one machine can win.
+      - name: First one here
+        id: first
+        run: |
+          if gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/heads/scratch/lock-$TAG" -f sha="$GITHUB_SHA" --silent; then
+            echo "won=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.first.outputs.won
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Use this checkout as the Homebrew tap
+        if: steps.first.outputs.won
+        run: |
+          tap=$(brew --repository nthloop/objektiv)
+          mkdir -p "$(dirname "$tap")"
+          ln -s "$PWD" "$tap"
+
+      - name: Point the formula at the code to build
+        if: steps.first.outputs.won
+        run: |
+          repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
+          url=$repo/archive/refs/tags/$TAG.tar.gz
+          root_url=$repo/releases/download/$TAG
+          echo "ROOT_URL=$root_url" >> "$GITHUB_ENV"
+          sha256=$(curl -fsSL "$url" | shasum -a 256 | cut -d ' ' -f 1)
+          URL=$url SHA256=$sha256 perl -ni -e '
+            print unless /^  (url|sha256) "/;
+            print qq(  url "$ENV{URL}"\n  sha256 "$ENV{SHA256}"\n) if /^  homepage /;
+          ' HomebrewFormula/objektiv.rb
+
+      - name: Build the bottle
+        if: steps.first.outputs.won
+        run: |
+          brew install --build-bottle nthloop/objektiv/objektiv
+          brew bottle --json --no-rebuild --root-url="$ROOT_URL" nthloop/objektiv/objektiv
+          # Homebrew labels the bottle for this runner's macOS and chip, but the
+          # app inside runs on every Mac.
+          jq '.[].bottle.tags |= {all: .[]}' objektiv--*.json > bottle.json
+          bottle=objektiv-$(jq -r '.[].formula.pkg_version' bottle.json).all.bottle.tar.gz
+          mv objektiv--*.bottle.tar.gz "$bottle"
+          echo "BOTTLE=$bottle" >> "$GITHUB_ENV"
+          brew bottle --merge --write --no-commit --no-all-checks bottle.json
+
+      - name: Attach the bottle to the release
+        if: steps.first.outputs.won
+        run: gh release upload "$TAG" "$BOTTLE" --clobber
+
+      - name: Install the bottle and open the app
+        if: steps.first.outputs.won
+        run: |
+          brew uninstall nthloop/objektiv/objektiv
+          brew install nthloop/objektiv/objektiv
+          jq -e .poured_from_bottle "$(brew --prefix objektiv)/INSTALL_RECEIPT.json"
+          brew test nthloop/objektiv/objektiv
+          # If macOS refused the app, "open" would hang here until the timeout.
+          open "$(brew --prefix objektiv)/Applications/Objektiv.app"
+          sleep 10
+          pgrep -x Objektiv
+
+      - name: Update the formula
+        if: steps.first.outputs.won
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the Homebrew formula to $TAG" HomebrewFormula/objektiv.rb
+          git push
