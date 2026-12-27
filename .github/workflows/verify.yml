@@ -47,6 +47,17 @@ jobs:
       - name: Launch on Login across an upgrade
         if: always()
         run: bash ci/moved.sh src/build/Release/Objektiv.app "$PWD/shots"
+      - uses: actions/checkout@v7
+        if: always()
+        with:
+          ref: d41d1c9e65fee46bb28511672df50365e615af55
+          path: before
+      - name: The same before the fix, which should fail
+        if: always()
+        continue-on-error: true
+        run: |
+          bash ci/build.sh before "$PWD/out/before" > /dev/null
+          bash ci/moved.sh before/build/Release/Objektiv.app "$PWD/shots/before"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
