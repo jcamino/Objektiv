@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         # Not macos-26-intel: icons do not work there at all, so no app with one starts.
-        runner: [xcode-27, macos-15, macos-15-intel]
+        runner: [xcode-27, macos-26, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -40,6 +40,7 @@ jobs:
             -framework Cocoa -framework Carbon -o ci/hotkey-default
           clang -fobjc-arc ci/overlay-visible.m -framework Cocoa -o ci/overlay-visible
           clang -fobjc-arc ci/icon-time.m -framework Cocoa -o ci/icon-time
+          clang -fobjc-arc -Wno-deprecated-declarations ci/handlers.m -framework Cocoa -o ci/handlers
       - name: Drive the app
         run: bash ci/smoke.sh src/build/Release/Objektiv.app "$PWD/shots"
       - uses: actions/upload-artifact@v7

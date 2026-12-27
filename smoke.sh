@@ -100,6 +100,11 @@ echo "$items" > "$out/menu-items.txt"
 note "menu: $items"
 case "$items" in *Safari*Preferences*Quit*) pass "status menu lists browsers";; *) fail "status menu";; esac
 shot 2-menu
+own() { # <menu items> <when>: Objektiv must not offer itself as a browser
+  case ", $1," in *", Objektiv,"*) fail "Objektiv is in its own list, $2";; *) pass "Objektiv is not in its own list, $2";; esac
+}
+note "IDs from macOS: $("$here/handlers")"
+own "$items" "before it is the default browser"
 
 # --- preferences window, hotkey recorder -------------------------------------
 ui "click menu item \"Preferences\" of menu 1 of $icon" > "$out/prefs-click.txt"
@@ -148,8 +153,56 @@ n1=$(count); mkdir "/Applications/objektiv-probe-$$"; sleep 8; n2=$(count); rmdi
 if [ "$n2" -gt "$n1" ]; then pass "/Applications changes trigger a rescan"; else fail "/Applications change ignored ($n1 -> $n2)"; fi
 
 if kill -0 "$pid" 2>/dev/null; then pass "same process still alive at the end"; else fail "app died during the test"; fi
+
+# --- its own list once it is the default browser -----------------------------
+# macOS then gives the app its own ID a second time, as the default handler. It
+# becomes the default through its own question, as it does for a real user.
+restart() { # <count of what> <how many>: waits until the app shows that many
+  pkill -x Objektiv; sleep 2; open /Applications/Objektiv.app
+  for _ in $(seq 90); do sleep 1; [ "$(ui "return count of $1")" -ge "$2" ] 2>/dev/null && break; done
+  pid=$(pgrep -x Objektiv)
+}
+menu() { # opens the menu and prints its items
+  bars=$(ui 'return count of menu bars'); icon="menu bar item 1 of menu bar $bars"
+  ui "click $icon" >/dev/null; sleep 2
+  ui "return name of menu items of menu 1 of $icon"
+}
+defaults write "$id" AreWeDefaultAlertSuppress -bool NO
+restart windows 1
+ui 'click button "Set as default" of window 1' >/dev/null
+for _ in 1 2 3 4; do
+  sleep 4
+  osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click (first button of window 1 whose name contains "Objektiv")' >/dev/null 2>&1
+done
+restart 'menu bars' 2
+ids=$("$here/handlers")
+note "IDs from macOS: $ids"
+if grep -qi 'default: com.nthloop.objektiv' <<<"$ids"; then pass "Objektiv is the default browser"; else fail "Objektiv did not become the default browser"; fi
+items=$(menu)
+note "menu: $items"
+own "$items" "as the default browser"
+shot 6-default-browser
+
 log show --last 15m --style compact --predicate 'process == "Objektiv"' > "$out/app.log" 2>/dev/null
 grep -iE 'exception|deprecat|unarchiv|unknown class|error' "$out/app.log" | sed -E 's/^[^ ]+ [^ ]+ +//' | sort | uniq -c | sort -rn | head -20 | tee "$out/app-errors.txt"
+
+# --- what choosing Objektiv in its own list does -----------------------------
+# Only the old code offers it. This is a look at how bad it is, not a check.
+case ", $items," in *", Objektiv,"*)
+  python3 "$here/server.py" "$out/requests-self.txt" & server=$!
+  sleep 1
+  bars=$(ui 'return count of menu bars'); icon="menu bar item 1 of menu bar $bars"
+  ui "click (first menu item of menu 1 of $icon whose name is \"Objektiv\")" >/dev/null; sleep 2
+  note "chosen in the menu: $(defaults read "$id" BrowserSelected)"
+  cpu() { ps -o time= -p "$pid" | tr -d ' '; }
+  opened() { grep -c '^/self ' "$out/requests-self.txt" 2>/dev/null; }
+  before=$(cpu); open "http://127.0.0.1:8765/self"; sleep 20
+  note "20 s after opening a link: loaded $(opened) times, Objektiv's CPU time $before -> $(cpu)"
+  shot 7-chose-itself
+  defaults write "$id" BrowserSelected -string com.apple.Safari; sleep 30
+  note "30 s after choosing Safari again: loaded $(opened) times, CPU time $(cpu)"
+  kill "$server" 2>/dev/null;;
+esac
 cp ~/Library/Logs/DiagnosticReports/Objektiv* "$out/" 2>/dev/null
 echo "failures: $fails" | tee -a "$out/results.txt"
 exit $(( fails > 0 ))
