@@ -1,0 +1,23 @@
+# Scratch only. Runs the hand-test steps on real Macs before a person does.
+name: manual
+on:
+  push:
+    branches: [scratch/manual]
+permissions:
+  contents: read
+jobs:
+  steps:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash manual.sh "$PWD/shots"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: manual-${{ matrix.runner }}
+          path: shots
