@@ -12,10 +12,11 @@ class Objektiv < Formula
   deny_network_access!
 
   def install
+    # Both architectures, because one bottle serves every Mac.
     xcodebuild "-project", "Objektiv.xcodeproj",
                "-target", "Objektiv",
                "-configuration", "Release",
-               "-arch", Hardware::CPU.arch,
+               "ARCHS=arm64 x86_64",
                "SYMROOT=build",
                "CODE_SIGN_IDENTITY=-"
 
@@ -36,6 +37,7 @@ class Objektiv < Formula
   test do
     app = prefix/"Applications/Objektiv.app"
     system "/usr/bin/codesign", "--verify", "--strict", app
-    assert_equal Hardware::CPU.arch.to_s, shell_output("/usr/bin/lipo -archs #{app}/Contents/MacOS/Objektiv").strip
+    archs = shell_output("/usr/bin/lipo -archs #{app}/Contents/MacOS/Objektiv").split
+    assert_equal %w[arm64 x86_64], archs.sort
   end
 end
