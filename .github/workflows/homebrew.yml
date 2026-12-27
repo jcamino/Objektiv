@@ -7,6 +7,8 @@ name: Homebrew
 
 on:
   pull_request:
+  push: # scratch only
+    branches: [scratch/final]
   release:
     types: [released]
 
