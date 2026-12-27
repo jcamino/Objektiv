@@ -10,7 +10,18 @@ Install
 
 The app works with macOS 12 (Monterey) onwards.
 
-You can either **[download Objektiv][download]** or install it via homebrew: `brew install objektiv`
+Install it with [Homebrew][], which builds it from source. You need Xcode for this.
+
+    $ brew tap nthloop/objektiv https://github.com/nthloop/Objektiv
+    $ brew install --HEAD nthloop/objektiv/objektiv
+
+If you still have the old `objektiv` cask, remove it first with
+`brew uninstall --cask objektiv`. To update later, run
+`brew upgrade --fetch-HEAD nthloop/objektiv/objektiv`.
+
+Objektiv is not notarized by Apple, so macOS blocks copies that you download.
+A copy built on your own Mac does not have that problem. The
+[older downloads][download], up to 0.6.3, are also Intel only.
 
 Features
 ----------------------------------------
@@ -63,6 +74,7 @@ Credits
   - [NSWorkspace+Utils][1] from Mozilla's Camino project (MPL)
 
   [logo]:        Objektiv/Objektiv.iconset/icon_128x128.png
+  [Homebrew]:    https://brew.sh
   [download]:    https://github.com/nthloop/Objektiv/releases
   [nth loop]:    http://nthloop.com
   [ZeroKit]:     https://github.com/eczarny/zerokit
