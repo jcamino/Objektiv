@@ -1,12 +1,15 @@
 #!/bin/bash
 # usage: upgrade.sh <output dir>
-# Installs the first test release from the fork's tap, upgrades to the second one
-# the way a user would, and looks at what the upgrade leaves behind.
+# Installs the first test release from the fork's tap, turns on Launch on Login,
+# upgrades twice without quitting the app, then opens the newest release and
+# checks the login item.
 set -uo pipefail
 mkdir -p "$1"; out=$(cd "$1" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 formula=jcamino/objektiv/objektiv
-first=85f1c5b # the tap's commit with the formula for v0.0.1
+first=85f1c5b  # the tap's commit with the formula for v0.0.1
+second=38ffe5d # and the one for v0.0.2, which breaks Launch on Login
+newest=0.0.3
 # GitHub's machines turn these two off. On a user's Mac Homebrew updates itself
 # first and deletes the old version after an upgrade.
 unset HOMEBREW_NO_AUTO_UPDATE HOMEBREW_NO_INSTALL_CLEANUP
@@ -37,6 +40,14 @@ state() { # <when>
   "$here/logins" list | while read -r l; do note "[$1]   $l"; done
   { echo "=== $1"; sudo sfltool dumpbtm 2>&1 | awk 'BEGIN { RS = ""; ORS = "\n\n" } /bjektiv/'; } >> "$out/btm.txt"
 }
+expect() { # <version or none> <what this shows>
+  local now; now=$("$here/logins" list | grep '"Objektiv')
+  case "$1:$now" in
+    none:) pass "$2";;
+    none:*) fail "$2: $now";;
+    *) if [ "$(wc -l <<<"$now" | tr -d ' ')" = 1 ] && grep -q "/objektiv/$1/Applications/Objektiv.app" <<<"$now"; then pass "$2"; else fail "$2: ${now:-none}"; fi;;
+  esac
+}
 
 note "$(sw_vers -productName) $(sw_vers -productVersion) on $(uname -m), $(brew --version | head -1)"
 clang -fobjc-arc -Wno-deprecated-declarations "$here/logins.m" -framework Cocoa -o "$here/logins" || exit 1
@@ -54,12 +65,22 @@ start
 menu >/dev/null; pick Preferences; sleep 3
 login_box
 state "first release, box ticked"
+expect 0.0.1 "the first release starts at login"
 
-echo "--- the upgrade"
+echo "--- an upgrade to the second release, without quitting the first"
+git -C "$tap" checkout -q "$second"
+HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade "$formula" 2>&1 | tee -a "$out/brew.txt"
+git -C "$tap" checkout -q -
+now=$(brew list --versions objektiv)
+if [ "$now" = "objektiv 0.0.2" ]; then pass "upgraded to the second release, and the first is gone"; else fail "installed after the first upgrade: $now"; fi
+state "after the first upgrade"
+
+echo "--- the upgrade to the newest"
+brew update 2>&1 | tee -a "$out/brew.txt"
 brew upgrade "$formula" 2>&1 | tee -a "$out/brew.txt"
 now=$(brew list --versions objektiv)
-if [ "$now" = "objektiv 0.0.2" ]; then pass "upgraded, and the first release is gone"; else fail "installed after the upgrade: $now"; fi
-if jq -e .poured_from_bottle "$(brew --prefix)/opt/objektiv/INSTALL_RECEIPT.json" >/dev/null; then pass "the second release came as a bottle"; else fail "not installed from the bottle"; fi
+if [ "$now" = "objektiv $newest" ]; then pass "upgraded to the newest, and the second release is gone"; else fail "installed after the second upgrade: $now"; fi
+if jq -e .poured_from_bottle "$(brew --prefix)/opt/objektiv/INSTALL_RECEIPT.json" >/dev/null; then pass "the new release came as a bottle"; else fail "not installed from the bottle"; fi
 note "still running: $(running)"
 state "after the upgrade"
 
@@ -67,31 +88,20 @@ echo "--- quit and open again"
 menu >/dev/null; pick Quit; sleep 3
 if running >/dev/null; then fail "the first release does not quit"; else pass "the first release quits"; fi
 start
-case "$(running)" in */objektiv/0.0.2/*) pass "the second release runs";; *) fail "running: $(running)";; esac
+case "$(running)" in */objektiv/"$newest"/*) pass "the new release runs";; *) fail "running: $(running)";; esac
 items=$(menu)
 note "menu: $items"
 case ", $items," in *", Objektiv,"*) fail "Objektiv is in its own list";; *) pass "Objektiv is not in its own list";; esac
 pick Preferences; sleep 3
-state "second release opened"
+state "new release opened"
+expect "$newest" "after the upgrade, the new release starts at login"
 
 echo "--- Launch on Login off and on again"
 login_box; state "box unticked"
+expect none "turned off, nothing starts at login"
 login_box; state "box ticked again"
+expect "$newest" "turned on again, the new release starts at login"
 screencapture -x "$out/1-login.png"
-case "$(events)" in
-  *0.0.1*) fail "the first release is still a login item";;
-  *0.0.2*) pass "only the second release starts at login";;
-  *) fail "no login item";;
-esac
-
-echo "--- experiments: what would work"
-login_box
-"$here/logins" rm Objektiv | while read -r l; do note "$l"; done
-state "every Objektiv item removed"
-login_box; state "then ticked in the app"
-login_box; "$here/logins" rm Objektiv >/dev/null
-note "$("$here/logins" add "$(brew --prefix)/opt/objektiv/Applications/Objektiv.app")"
-state "added through Homebrew's fixed path"
 
 log show --last 10m --style compact --predicate 'process == "Objektiv"' > "$out/app.log" 2>/dev/null
 echo "failures: $fails" | tee -a "$out/results.txt"
