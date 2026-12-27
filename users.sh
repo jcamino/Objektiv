@@ -9,16 +9,17 @@ fails=0
 pass() { echo "PASS  $*" | tee -a "$out/results.txt"; }
 fail() { echo "FAIL  $*" | tee -a "$out/results.txt"; fails=$((fails + 1)); }
 note() { echo "      $*" | tee -a "$out/results.txt"; }
-# launch <app> <seconds> <line>: opens the app and waits for that line in its own
-# log, so the app's code has really run. A process alone proves
-# nothing if macOS creates it first and holds it until the user has answered.
+# launch <app> <tries>: opens the app and waits for the first line of its own log,
+# so its code has really run. A process alone proves nothing if macOS creates it
+# first and holds it until the user has answered. The app then asks whether it may
+# be the default browser, as it does for every new user, and waits there.
 launch() {
   local since; since=$(date '+%Y-%m-%d %H:%M:%S')
   open "$1" 2>&1 | head -3
   for _ in $(seq "$2"); do
     sleep 1
     log show --start "$since" --style compact --predicate 'process == "Objektiv"' 2>/dev/null \
-      | grep -c "$3" >/dev/null && return 0
+      | grep -c applicationDidFinishLaunching >/dev/null && return 0
   done
   return 1
 }
@@ -66,7 +67,7 @@ note "spctl says: $(spctl --assess --type execute -vv "$app" 2>&1 | tr '\n' ' ')
 note "stapled ticket: $(ls "$app/Contents/CodeResources" 2>/dev/null || echo none)"
 
 # --- open it as a double click would -----------------------------------------
-if launch "$app" 240 'applicationDidFinishLaunching :: finish'; then
+if launch "$app" 30; then
   sleep 5
   if pgrep -x Objektiv >/dev/null; then pass "opens and keeps running"; else fail "opened, then quit"; fi
 else
@@ -81,7 +82,7 @@ mkdir -p "$HOME/Downloads/Applications"
 ditto "$app" "$HOME/Downloads/Applications/Objektiv.app"
 chmod -R u+w "$HOME/Downloads/Applications/Objektiv.app"
 xattr -rw com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$HOME/Downloads/Applications/Objektiv.app"
-if launch "$HOME/Downloads/Applications/Objektiv.app" 15 applicationDidFinishLaunching; then fail "control: the marked copy opened too, so this machine proves nothing"; else pass "control: the marked copy is refused"; fi
+if launch "$HOME/Downloads/Applications/Objektiv.app" 15; then fail "control: the marked copy opened too, so this machine proves nothing"; else pass "control: the marked copy is refused"; fi
 state
 # What the new workflow's own check, a bare pgrep, would have said here.
 if pgrep -x Objektiv >/dev/null; then note "pgrep finds the refused copy"; else note "pgrep finds nothing"; fi
