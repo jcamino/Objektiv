@@ -1,5 +1,6 @@
 # Scratch only. GitHub drops a Mac job that waited about 15 minutes for a machine.
 # This puts such jobs back in the queue until every one of them has really run.
+# requeue-run.txt has one run ID per line.
 name: requeue
 on:
   push:
@@ -17,6 +18,10 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
-      - run: bash requeue-all.sh "$(head -1 requeue-run.txt)" 25
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          while read -r run; do
+            bash requeue-all.sh "$run" 25 2>&1 | sed -u "s/^/$run: /" &
+          done < requeue-run.txt
+          wait
