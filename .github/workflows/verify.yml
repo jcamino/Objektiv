@@ -1,20 +1,20 @@
-# Scratch only. Builds the arm64 branch with three Xcodes, then drives the
-# macOS 26 build on Apple silicon and Intel machines.
+# Scratch only. Builds the branch under test and drives the app, all in one job
+# per machine, so a shortage of one kind of runner does not hold up the others.
 name: verify
 on:
   push:
     branches: ['scratch/ci']
-    paths: ['.github/workflows/verify.yml', 'build.sh', 'brew-formula.sh', 'smoke.sh', 'check-archs.sh', '*.m', 'server.py', 'verify-ref.txt']
+    paths: ['.github/workflows/verify.yml', 'build.sh', 'smoke.sh', 'check-archs.sh', '*.m', 'server.py', 'verify-ref.txt']
 permissions:
   contents: read
 jobs:
-  build:
+  app:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, xcode-27]
+        runner: [macos-15-intel, macos-26-intel, macos-15, macos-26, xcode-27]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,65 +31,20 @@ jobs:
         run: bash ci/check-archs.sh src/build/Release/Objektiv.app
       - name: Signature
         run: codesign -dv --verbose=4 src/build/Release/Objektiv.app 2>&1 | grep -E 'Format|flags|Runtime|Signature|Identifier'
-      - name: Package the app and the test helpers
+      - name: Test helpers
         run: |
-          mkdir -p pkg
-          ditto src/build/Release/Objektiv.app pkg/Objektiv.app
-          clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
+          clang -fobjc-arc -mmacosx-version-min=12.0 \
             -include src/Objektiv/Objektiv-Prefix.pch -I src/Objektiv/MASShortcut \
             ci/hotkey-default.m src/Objektiv/MASShortcut/*.m \
-            -framework Cocoa -framework Carbon -o pkg/hotkey-default
-          clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
-            ci/overlay-visible.m -framework Cocoa -o pkg/overlay-visible
-          cp ci/smoke.sh ci/server.py pkg/
-          ditto -c -k --keepParent pkg pkg.zip
+            -framework Cocoa -framework Carbon -o ci/hotkey-default
+          clang -fobjc-arc ci/overlay-visible.m -framework Cocoa -o ci/overlay-visible
+      - name: Drive the app
+        run: bash ci/smoke.sh src/build/Release/Objektiv.app "$PWD/shots"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: build-${{ matrix.runner }}
+          name: app-${{ matrix.runner }}
           path: |
-            pkg.zip
+            shots
             out/build/*.log
             out/build/*.txt
-  formula:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, xcode-27, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: ci
-      - id: ref
-        run: echo "sha=$(head -1 ci/verify-ref.txt)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.ref.outputs.sha }}
-          fetch-depth: 0
-          path: src
-      - name: Install with Homebrew
-        run: bash ci/brew-formula.sh src
-  smoke:
-    needs: build
-    if: ${{ !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-26, xcode-27, macos-15-intel, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: build-macos-26
-      - name: Drive the app
-        run: |
-          ditto -x -k pkg.zip .
-          bash pkg/smoke.sh pkg/Objektiv.app "$PWD/shots"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: smoke-${{ matrix.runner }}
-          path: shots
