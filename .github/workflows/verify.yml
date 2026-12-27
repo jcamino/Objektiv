@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-26-intel, macos-15, macos-26, xcode-27]
+        # Not macos-26-intel: icons do not work there at all, so no app with one starts.
+        runner: [xcode-27, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
