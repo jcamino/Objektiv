@@ -1,0 +1,17 @@
+# Scratch only. Tells a stuck account apart from a busy macOS pool.
+name: ping
+on:
+  push:
+    branches: ['scratch/ci']
+    paths: ['.github/workflows/ping.yml']
+permissions: {}
+jobs:
+  ping:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - run: uname -a
