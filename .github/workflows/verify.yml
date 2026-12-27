@@ -26,6 +26,8 @@ jobs:
         with:
           ref: ${{ steps.ref.outputs.sha }}
           path: src
+      - name: Login item tests
+        run: bash src/Tests/run-login-item-tests.sh
       - name: Build
         run: bash ci/build.sh src "$PWD/out/build"
       - name: Every Mach-O in the app has an arm64 slice
@@ -50,9 +52,9 @@ jobs:
       - uses: actions/checkout@v7
         if: always()
         with:
-          ref: d41d1c9e65fee46bb28511672df50365e615af55
+          ref: 86fc35e36744af51b4902954f40f62f92d81a380
           path: before
-      - name: The same before the fix, which should fail
+      - name: The same before the change, where a kept old version should fail
         if: always()
         continue-on-error: true
         run: |

@@ -58,6 +58,15 @@ expect none "turned off between the upgrade and the restart, it stays off"
 
 preferences; box 1
 expect 3 "turned on again, version 3 starts at login"
+
+# Homebrew keeps the old version with HOMEBREW_NO_INSTALL_CLEANUP.
+put 4; quit; start 4
+expect 4 "with version 3 kept after the upgrade, version 4 starts at login"
+quit; start 4
+expect 4 "opening version 4 again changes nothing"
+preferences; box 0; quit; start 3
+expect none "turned off, opening the old version does not turn it on"
+preferences; box 1
 box 0
 expect none "turned off again, nothing starts at login"
 
