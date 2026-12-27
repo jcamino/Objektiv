@@ -1,0 +1,24 @@
+# Scratch only. Upgrades from the first test release to the second on real Macs.
+name: upgrade
+on:
+  push:
+    branches: [scratch/manual]
+    paths: [upgrade.sh, .github/workflows/upgrade.yml]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash upgrade.sh "$PWD/shots"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: upgrade-${{ matrix.runner }}
+          path: shots

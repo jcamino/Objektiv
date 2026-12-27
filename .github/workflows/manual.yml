@@ -3,6 +3,7 @@ name: manual
 on:
   push:
     branches: [scratch/manual]
+    paths: [manual.sh]
 permissions:
   contents: read
 jobs:
