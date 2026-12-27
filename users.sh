@@ -13,9 +13,10 @@ note() { echo "      $*" | tee -a "$out/results.txt"; }
 # so its code has really run. A process alone proves nothing if macOS creates it
 # first and holds it until the user has answered. The app then asks whether it may
 # be the default browser, as it does for every new user, and waits there.
+# "open" runs in the background: it does not return while macOS refuses an app.
 launch() {
   local since; since=$(date '+%Y-%m-%d %H:%M:%S')
-  open "$1" 2>&1 | head -3
+  open "$1" & opener=$!
   for _ in $(seq "$2"); do
     sleep 1
     log show --start "$since" --style compact --predicate 'process == "Objektiv"' 2>/dev/null \
@@ -97,9 +98,11 @@ chmod -R u+w "$HOME/Downloads/Applications/Objektiv.app"
 xattr -rw com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$HOME/Downloads/Applications/Objektiv.app"
 if launch "$HOME/Downloads/Applications/Objektiv.app" 15; then fail "control: the marked copy opened too, so this machine proves nothing"; else pass "control: the marked copy is refused"; fi
 state
-# What the new workflow's own check, a bare pgrep, would have said here.
+# What the new workflow's own check, an "open" and then a pgrep, would do here.
+if kill -0 "$opener" 2>/dev/null; then note "open is still waiting"; else note "open has returned"; fi
 if pgrep -x Objektiv >/dev/null; then note "pgrep finds the refused copy"; else note "pgrep finds nothing"; fi
 screencapture -x "$out/3-marked-as-download.png"
+kill "$opener" 2>/dev/null
 log show --last 2m --style compact --predicate 'process == "syspolicyd" AND eventMessage CONTAINS[c] "objektiv"' 2>/dev/null | tail -30 > "$out/syspolicyd.txt"
 
 echo "failures: $fails" | tee -a "$out/results.txt"
