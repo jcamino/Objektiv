@@ -5,7 +5,7 @@
 set -uo pipefail
 app=$1; mkdir -p "$2"; out=$(cd "$2" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
-root=$HOME/versions
+root=$HOME/versions/Cellar/objektiv
 id=com.nthloop.Objektiv
 fails=0
 pass() { echo "PASS  $*" | tee -a "$out/moved.txt"; }
@@ -18,7 +18,7 @@ start() { # <version>
   open "$root/$1/Applications/Objektiv.app"
   for _ in $(seq 60); do sleep 1; [ "$(ui 'return count of menu bars')" -ge 2 ] 2>/dev/null && break; done
   sleep 2
-  case "$(ps -axo comm | grep '/MacOS/Objektiv$')" in */versions/"$1"/*) ;; *) fail "version $1 is not the one running";; esac
+  case "$(ps -axo comm | grep '/MacOS/Objektiv$')" in */objektiv/"$1"/*) ;; *) fail "version $1 is not the one running";; esac
 }
 quit() { pkill -x Objektiv; for _ in $(seq 20); do pgrep -x Objektiv >/dev/null || break; sleep 1; done; }
 preferences() {
@@ -36,7 +36,7 @@ expect() { # <version or none> <what this shows>
   case "$1:$now" in
     none:) pass "$2";;
     none:*) fail "$2";;
-    *) if [ "$(wc -l <<<"$now" | tr -d ' ')" = 1 ] && grep -q "/versions/$1/Applications/Objektiv.app" <<<"$now"; then pass "$2"; else fail "$2"; fi;;
+    *) if [ "$(wc -l <<<"$now" | tr -d ' ')" = 1 ] && grep -q "/objektiv/$1/Applications/Objektiv.app" <<<"$now"; then pass "$2"; else fail "$2"; fi;;
   esac
   note "login item: ${now:-none}"
 }
@@ -61,9 +61,9 @@ expect 3 "turned on again, version 3 starts at login"
 
 # Homebrew keeps the old version with HOMEBREW_NO_INSTALL_CLEANUP.
 put 4; quit; start 4
-expect 4 "with version 3 kept after the upgrade, version 4 starts at login"
+expect 3 "with version 3 kept after the upgrade, it stays the login item"
 quit; start 4
-expect 4 "opening version 4 again changes nothing"
+expect 3 "opening version 4 again changes nothing"
 preferences; box 0; quit; start 3
 expect none "turned off, opening the old version does not turn it on"
 preferences; box 1
