@@ -1,0 +1,22 @@
+name: tests-check
+on:
+  push:
+    branches: ['scratch/codex']
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash Tests/run-tests.sh
+      - name: Without the fix the browser list tests must fail
+        run: |
+          perl -pi -e 's/\[browserId lowercaseString\]/browserId/' Objektiv/Browsers.m
+          if git diff --quiet; then echo "nothing was changed"; exit 1; fi
+          if bash Tests/run-tests.sh; then exit 1; fi
